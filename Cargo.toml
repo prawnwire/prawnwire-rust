@@ -1,0 +1,37 @@
+[package]
+name = "prawnwire"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+authors = ["Prawnwire"]
+description = "The official Rust client for the Prawnwire email API: send mail, run agent mailboxes, verify webhooks."
+license = "MIT"
+readme = "README.md"
+homepage = "https://prawnwire.com"
+documentation = "https://docs.rs/prawnwire"
+repository = "https://github.com/prawnwire/prawnwire-rust"
+keywords = ["email", "prawnwire", "transactional", "api-client", "webhooks"]
+categories = ["api-bindings", "email", "web-programming::http-client"]
+exclude = [".github", ".gitignore"]
+
+[features]
+default = []
+# A synchronous client in `prawnwire::blocking`, for code that has no async runtime.
+blocking = ["reqwest/blocking"]
+
+[dependencies]
+base64 = { version = "0.23", default-features = false, features = ["std"] }
+hmac = "0.13"
+httpdate = "1"
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2", "system-proxy"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+
+[dev-dependencies]
+regex = "1"
+tokio = { version = "1", features = ["rt"] }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
