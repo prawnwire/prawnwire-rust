@@ -6,6 +6,20 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-27
+
+Every change is additive, except that a `Contact` now has `user_id` and `language`. The conformance suite is now 267 cases.
+
+### Added
+
+- Sending with templates: `emails.send_with_template` and `emails.send_batch_with_templates`, with `SendTemplate`.
+- `templates.list`, `create`, `get`, `edit`, `delete`, `stats` and `validate`.
+- `events`, `segments`, `forms`, `goals`, `folders`, `campaigns`, `flows`, `newsletters`, `themes`, `footers`, `components`, `assets` and
+  `sending_addresses` resources, `lists.get`, `create`, `update`, `delete` and `set_footer`, `fields.create` and `delete`,
+  `contacts.batch`, `delete`, `suppression` and `suppression_remove`, and `suppressions.settings` and `update_settings`.
+- Contacts are found by user id: `ContactUpsert::by_user_id`, `with_user_id`, `with_language`, `with_subscribed`,
+  `ListContacts::with_user_id`, `contacts.add_tag_for_user` and `remove_tag_for_user`.
+
 ## [0.1.0] - 2026-12-11
 
 ### Added

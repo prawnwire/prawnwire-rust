@@ -243,6 +243,174 @@ impl SendEmail {
     }
 }
 
+/// A message sent with a template: the fields of [`SendEmail`] without a subject or a body, plus the template and the
+/// values it writes.
+///
+/// ```
+/// use serde_json::json;
+/// use prawnwire::SendTemplate;
+///
+/// let message = SendTemplate::with_alias(
+///     "Northwind <billing@example.com>",
+///     "ada@example.com",
+///     "receipt",
+///     json!({ "name": "Ada", "receipt_id": "R-7" }),
+/// )
+/// .with_tag("receipts");
+/// # let _ = message;
+/// ```
+///
+/// A value the template writes outside any section is required: a model without it is refused with code `1120`.
+/// Serializing a message writes the JSON body the API takes.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct SendTemplate {
+    from: String,
+    to: Addresses,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cc: Option<Addresses>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bcc: Option<Addresses>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reply_to: Option<Addresses>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    template_id: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    template_alias: Option<String>,
+    template_model: serde_json::Value,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tag: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    headers: Vec<Header>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    metadata: BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    attachments: Vec<Attachment>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    message_stream: Option<MessageStream>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    inline_css: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    add_to_contacts: Option<bool>,
+}
+
+impl SendTemplate {
+    fn new(from: String, to: Addresses, template_model: serde_json::Value) -> Self {
+        Self {
+            from,
+            to,
+            cc: None,
+            bcc: None,
+            reply_to: None,
+            template_id: None,
+            template_alias: None,
+            template_model,
+            tag: None,
+            headers: Vec::new(),
+            metadata: BTreeMap::new(),
+            attachments: Vec::new(),
+            message_stream: None,
+            inline_css: None,
+            add_to_contacts: None,
+        }
+    }
+
+    /// A message from `from` to `to` with the template of this alias. The keys of `model` are yours and are never renamed.
+    pub fn with_alias(
+        from: impl Into<String>,
+        to: impl Into<Addresses>,
+        alias: impl Into<String>,
+        model: serde_json::Value,
+    ) -> Self {
+        let mut message = Self::new(from.into(), to.into(), model);
+        message.template_alias = Some(alias.into());
+        message
+    }
+
+    /// A message from `from` to `to` with the template of this number.
+    pub fn with_id(
+        from: impl Into<String>,
+        to: impl Into<Addresses>,
+        template_id: u64,
+        model: serde_json::Value,
+    ) -> Self {
+        let mut message = Self::new(from.into(), to.into(), model);
+        message.template_id = Some(template_id);
+        message
+    }
+
+    /// Copies.
+    pub fn with_cc(mut self, cc: impl Into<Addresses>) -> Self {
+        self.cc = Some(cc.into());
+        self
+    }
+
+    /// Blind copies.
+    pub fn with_bcc(mut self, bcc: impl Into<Addresses>) -> Self {
+        self.bcc = Some(bcc.into());
+        self
+    }
+
+    /// Where replies go.
+    pub fn with_reply_to(mut self, reply_to: impl Into<Addresses>) -> Self {
+        self.reply_to = Some(reply_to.into());
+        self
+    }
+
+    /// A tag to group messages by, up to 1000 characters.
+    pub fn with_tag(mut self, tag: impl Into<String>) -> Self {
+        self.tag = Some(tag.into());
+        self
+    }
+
+    /// Adds a custom header. Headers keep the order they are added in.
+    pub fn with_header(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
+        self.headers.push(Header {
+            name: name.into(),
+            value: value.into(),
+        });
+        self
+    }
+
+    /// Adds metadata: up to 10 entries with keys of 1 to 20 characters and values of up to 80 characters.
+    pub fn with_metadata<K, V>(mut self, metadata: impl IntoIterator<Item = (K, V)>) -> Self
+    where
+        K: Into<String>,
+        V: Into<String>,
+    {
+        self.metadata.extend(
+            metadata
+                .into_iter()
+                .map(|(key, value)| (key.into(), value.into())),
+        );
+        self
+    }
+
+    /// Adds an attachment.
+    pub fn with_attachment(mut self, attachment: Attachment) -> Self {
+        self.attachments.push(attachment);
+        self
+    }
+
+    /// Sends through another stream.
+    pub fn with_message_stream(mut self, stream: MessageStream) -> Self {
+        self.message_stream = Some(stream);
+        self
+    }
+
+    /// Accepted and ignored by the API.
+    pub fn with_inline_css(mut self, inline_css: bool) -> Self {
+        self.inline_css = Some(inline_css);
+        self
+    }
+
+    /// Adds the recipient to your contacts.
+    pub fn with_add_to_contacts(mut self, add_to_contacts: bool) -> Self {
+        self.add_to_contacts = Some(add_to_contacts);
+        self
+    }
+}
+
 /// The result of a send that the API accepted.
 ///
 /// A live key answers `message == "OK"`; a test key answers `"Test job accepted"` and queues nothing.

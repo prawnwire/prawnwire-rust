@@ -68,6 +68,26 @@ pub(crate) fn emails_send_batch(messages: Vec<SendEmail>) -> Result<Request<Vec<
     .json_body(&messages)
 }
 
+pub(crate) fn emails_send_with_template(message: SendTemplate) -> Result<Request<SendResult>> {
+    Request::new(
+        Method::POST,
+        "/email/withTemplate".into(),
+        json::<SendResult>,
+    )
+    .json_body(&message)
+}
+
+pub(crate) fn emails_send_batch_with_templates(
+    messages: Vec<SendTemplate>,
+) -> Result<Request<Vec<BatchResult>>> {
+    Request::new(
+        Method::POST,
+        "/email/batchWithTemplates".into(),
+        json::<Vec<BatchResult>>,
+    )
+    .json_body(&json!({ "Messages": messages }))
+}
+
 pub(crate) fn emails_list(filters: ListEmails) -> Result<Request<EmailPage>> {
     Ok(
         Request::new(Method::GET, "/messages/outbound".into(), json::<EmailPage>)
@@ -160,6 +180,7 @@ pub(crate) fn contacts_list(filters: ListContacts) -> Result<Request<ContactPage
     Ok(
         Request::new(Method::GET, "/contacts".into(), json::<ContactPage>)
             .query("email", filters.email)
+            .query("user_id", filters.user_id)
             .query("limit", number(filters.limit))
             .query("offset", number(filters.offset))
             .query("status", filters.status.map(|status| status.to_string()))
@@ -186,6 +207,20 @@ pub(crate) fn contacts_get(contact_id: &str) -> Result<Request<Contact>> {
 pub(crate) fn contacts_add_tag(email: &str, tag: &str) -> Result<Request<Contact>> {
     Request::new(Method::POST, "/contacts/tags".into(), data::<Contact>)
         .json_body(&json!({ "email": email, "tag": tag }))
+}
+
+pub(crate) fn contacts_add_tag_for_user(user_id: &str, tag: &str) -> Result<Request<Contact>> {
+    Request::new(Method::POST, "/contacts/tags".into(), data::<Contact>)
+        .json_body(&json!({ "user_id": user_id, "tag": tag }))
+}
+
+pub(crate) fn contacts_remove_tag_for_user(user_id: &str, tag: &str) -> Result<Request<Contact>> {
+    Request::new(
+        Method::POST,
+        "/contacts/tags/remove".into(),
+        data::<Contact>,
+    )
+    .json_body(&json!({ "user_id": user_id, "tag": tag }))
 }
 
 pub(crate) fn contacts_remove_tag(email: &str, tag: &str) -> Result<Request<Contact>> {
