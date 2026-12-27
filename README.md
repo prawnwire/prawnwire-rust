@@ -67,6 +67,44 @@ for (user, outcome) in users.iter().zip(client.emails.send_batch(messages).await
 }
 ```
 
+## Send with a template
+
+Write a template once, then send it with the values for each message.
+
+```rust
+use prawnwire::{Prawnwire, SendTemplate};
+use serde_json::json;
+
+let client = Prawnwire::from_env()?;
+
+client
+    .templates
+    .create(json!({
+        "name": "Receipt",
+        "alias": "receipt",
+        "subject": "Receipt {{receipt_id}}",
+        "html_body": "<p>Hi {{name}}, thanks for your order.</p>",
+    }))
+    .await?;
+
+let sent = client
+    .emails
+    .send_with_template(SendTemplate::with_alias(
+        "Northwind <billing@example.com>",
+        "ada@example.com",
+        "receipt", // or SendTemplate::with_id(.., 7, ..)
+        json!({ "name": "Ada", "receipt_id": "R-7" }),
+    ))
+    .await?;
+println!("queued {}", sent.message_id);
+```
+
+A `SendTemplate` takes the builders of `SendEmail` except the subject and the bodies. The keys of the model are yours and are never
+renamed. A value the template writes outside any section is required: leave it out and the call fails with code `1120`.
+`emails.send_batch_with_templates(messages)` sends up to 500 and returns one result per message, like `send_batch`.
+
+`templates.list`, `get`, `edit`, `delete`, `stats` and `validate` manage templates and need the `templates` scope.
+
 ## Other calls
 
 Every call is a method on a field of the client: `client.emails.send(...)`, `client.agent_mailboxes.messages.list(...)`.
@@ -95,6 +133,36 @@ All 46 operations of the API are covered.
 
 The Newsletters calls need an organization with Newsletters turned on. Outputs are plain structs with snake case
 fields (`message_id`, `submitted_at`, `total_count`) that serialize as camelCase JSON.
+
+## Events, audiences and campaigns
+
+The rest of the Newsletters API has one resource each, on the async and the blocking client. They take and return
+`serde_json::Value`s with snake_case keys, so a field the API adds later is there without a new release. Documents you write
+(`blocks`, `steps`, `criteria`, `fields`, `properties`) keep their own names. A call returns the object the API sent, without its `data`
+wrapper. Pass `Value::Null` where a call takes a query or a body and you have nothing to add.
+
+| Resource | Calls |
+|---|---|
+| `events` | `send`, `batch`, `names`, `declare` |
+| `contacts` | `batch`, `delete`, `suppression`, `suppression_remove`, `add_tag_for_user`, `remove_tag_for_user`; a contact is also found by `user_id` |
+| `lists`, `fields` | `get`, `create`, `update`, `delete`, `set_footer`; `fields.create`, `fields.delete` |
+| `segments`, `forms`, `goals` | `list`, `create`, `update`, `delete`; `segments.count` |
+| `folders` | `list`, `create`, `rename`, `delete`, `move_to` |
+| `campaigns` | `list`, `create`, `get`, `update`, `duplicate`, `submit`, `schedule`, `pause`, `resume`, `cancel`, `report`, `attach_goal` |
+| `flows` | `list`, `create`, `get`, `update`, `duplicate`, `turn_on`, `turn_off`, `pause`, `resume`, `stop`, `backfill`, `report` |
+| `newsletters` | `render`, `check`, `test` |
+| `themes`, `footers`, `components`, `assets` | `list`, `create`, `update`, `delete`, plus `set_default`, `get` and `upload` where they apply |
+| `sending_addresses` | `list` |
+| `suppressions` | `settings`, `update_settings` |
+
+```rust
+use serde_json::json;
+
+client
+    .events
+    .send(json!({ "name": "plan_upgraded", "user_id": "usr_42", "properties": { "plan": "pro" }, "idempotency_key": "evt-1" }))
+    .await?;
+```
 
 ## Agent mailboxes
 

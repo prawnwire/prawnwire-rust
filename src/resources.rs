@@ -56,6 +56,7 @@ macro_rules! define_api {
     ($mode:tt) => {
         use $crate::config::{ClientOptions, Config};
         use $crate::types::*;
+        use ::serde_json::Value;
 
         resource! {
             $mode;
@@ -107,6 +108,15 @@ macro_rules! define_api {
                 /// One message with its bodies and delivery events, by the `message_id` a send returned. Needs
                 /// the `email:read` scope. A message that does not exist is HTTP 422 with code `701`.
                 get(id: &str) -> EmailDetails = $crate::ops::emails_get;
+                /// Sends one message with a template. Needs the `email:send` scope.
+                ///
+                /// A value the template writes outside any section is required: a model without it is refused with
+                /// code `1120`. Template mail is never tracked and sends on the outbound stream only.
+                send_with_template(message: SendTemplate) -> SendResult = $crate::ops::emails_send_with_template;
+                /// Sends up to 500 template messages in one request. Needs the `email:send` scope. The result has one
+                /// element per message, in order, like [`Emails::send_batch`].
+                send_batch_with_templates(messages: Vec<SendTemplate>) -> Vec<BatchResult>
+                    = $crate::ops::emails_send_batch_with_templates;
             }
         }
 
@@ -124,6 +134,10 @@ macro_rules! define_api {
                 /// Reactivates addresses, up to 50. Needs the `email:send` scope. A valid address answers
                 /// `Deleted` even if it was not suppressed.
                 delete(addresses: impl Into<Addresses>) -> Vec<SuppressionResult> = $crate::ops::suppressions_delete;
+                /// How long hard bounces stay suppressed.
+                settings(stream: &str) -> Value = $crate::ops_generic::suppressions_settings;
+                /// Lift hard bounces after a number of days, or keep them.
+                update_settings(stream: &str, body: Value) -> Value = $crate::ops_generic::suppressions_update_settings;
             }
         }
 
@@ -147,6 +161,18 @@ macro_rules! define_api {
                 add_tag(email: &str, tag: &str) -> Contact = $crate::ops::contacts_add_tag;
                 /// Removes a tag from a contact, found by email. Needs the `contacts:write` scope.
                 remove_tag(email: &str, tag: &str) -> Contact = $crate::ops::contacts_remove_tag;
+                /// Create or update up to 1,000 contacts.
+                batch(contacts: Vec<Value>) -> Value = $crate::ops_generic::contacts_batch;
+                /// Delete a contact.
+                delete(body: Value) -> Value = $crate::ops_generic::contacts_delete;
+                /// Whether a contact is kept from newsletter mail, and why.
+                suppression(query: Value) -> Value = $crate::ops_generic::contacts_suppression;
+                /// Subscribe a bounced contact again.
+                suppression_remove(body: Value) -> Value = $crate::ops_generic::contacts_suppression_remove;
+                /// Adds a tag to a contact, found by your own user id. Needs the `contacts:write` scope.
+                add_tag_for_user(user_id: &str, tag: &str) -> Contact = $crate::ops::contacts_add_tag_for_user;
+                /// Removes a tag from a contact, found by your own user id. Needs the `contacts:write` scope.
+                remove_tag_for_user(user_id: &str, tag: &str) -> Contact = $crate::ops::contacts_remove_tag_for_user;
             }
         }
 
@@ -156,6 +182,16 @@ macro_rules! define_api {
             Lists [] {
                 /// Lists the contact lists.
                 list() -> Vec<ContactList> = $crate::ops::lists_list;
+                /// Create a list.
+                create(body: Value) -> Value = $crate::ops_generic::lists_create;
+                /// A list with its settings.
+                get(list_id: &str) -> Value = $crate::ops_generic::lists_get;
+                /// Change a list.
+                update(list_id: &str, body: Value) -> Value = $crate::ops_generic::lists_update;
+                /// Delete a list; its contacts stay.
+                delete(list_id: &str) -> Value = $crate::ops_generic::lists_delete;
+                /// Give a list its own footer, or null for the default.
+                set_footer(list_id: &str, body: Value) -> Value = $crate::ops_generic::lists_set_footer;
             }
         }
 
@@ -165,6 +201,10 @@ macro_rules! define_api {
             Fields [] {
                 /// Lists the contact fields.
                 list() -> Vec<ContactField> = $crate::ops::fields_list;
+                /// Create a contact field.
+                create(body: Value) -> Value = $crate::ops_generic::fields_create;
+                /// Delete a contact field.
+                delete(key: &str) -> Value = $crate::ops_generic::fields_delete;
             }
         }
 
@@ -281,6 +321,256 @@ macro_rules! define_api {
             }
         }
 
+        resource! {
+            $mode;
+            /// Your own templates, for sending with [`Emails::send_with_template`]. Needs the `templates` scope.
+            Templates [] {
+                /// List templates.
+                list(query: Value) -> Value = $crate::ops_generic::templates_list;
+                /// Create a template.
+                create(body: Value) -> Value = $crate::ops_generic::templates_create;
+                /// Validate template content.
+                validate(body: Value) -> Value = $crate::ops_generic::templates_validate;
+                /// Counts for a template.
+                stats(template_id_or_alias: &str) -> Value = $crate::ops_generic::templates_stats;
+                /// Get a template.
+                get(template_id_or_alias: &str) -> Value = $crate::ops_generic::templates_get;
+                /// Edit a template.
+                edit(template_id_or_alias: &str, body: Value) -> Value = $crate::ops_generic::templates_edit;
+                /// Delete a template.
+                delete(template_id_or_alias: &str) -> Value = $crate::ops_generic::templates_delete;
+            }
+        }
+
+        resource! {
+            $mode;
+            /// Events about your contacts. They start flows and show in a contact's history.
+            Events [] {
+                /// Send an event about a contact.
+                send(event: Value) -> Value = $crate::ops_generic::events_send;
+                /// Record up to 1,000 events.
+                batch(events: Vec<Value>) -> Value = $crate::ops_generic::events_batch;
+                /// List event names.
+                names() -> Value = $crate::ops_generic::events_names;
+                /// Declare an event name and its property types.
+                declare(body: Value) -> Value = $crate::ops_generic::events_declare;
+            }
+        }
+
+        resource! {
+            $mode;
+            /// Saved segments of a list.
+            Segments [] {
+                /// A list's segments.
+                list(query: Value) -> Value = $crate::ops_generic::segments_list;
+                /// Save a segment.
+                create(body: Value) -> Value = $crate::ops_generic::segments_create;
+                /// Count who criteria match, before saving.
+                count(body: Value) -> Value = $crate::ops_generic::segments_count;
+                /// Change a segment.
+                update(segment_id: &str, body: Value) -> Value = $crate::ops_generic::segments_update;
+                /// Delete a segment no campaign, flow or goal uses.
+                delete(segment_id: &str) -> Value = $crate::ops_generic::segments_delete;
+            }
+        }
+
+        resource! {
+            $mode;
+            /// Signup forms.
+            Forms [] {
+                /// Signup forms, each with its address.
+                list() -> Value = $crate::ops_generic::forms_list;
+                /// Create a signup form.
+                create(body: Value) -> Value = $crate::ops_generic::forms_create;
+                /// Change a signup form.
+                update(form_id: &str, body: Value) -> Value = $crate::ops_generic::forms_update;
+                /// Delete a signup form.
+                delete(form_id: &str) -> Value = $crate::ops_generic::forms_delete;
+            }
+        }
+
+        resource! {
+            $mode;
+            /// Goals a campaign is measured against.
+            Goals [] {
+                /// Goals.
+                list() -> Value = $crate::ops_generic::goals_list;
+                /// Create a goal.
+                create(body: Value) -> Value = $crate::ops_generic::goals_create;
+                /// Change a goal.
+                update(goal_id: &str, body: Value) -> Value = $crate::ops_generic::goals_update;
+                /// Delete a goal.
+                delete(goal_id: &str) -> Value = $crate::ops_generic::goals_delete;
+            }
+        }
+
+        resource! {
+            $mode;
+            /// Folders for campaigns, flows and components.
+            Folders [] {
+                /// Folders of a kind.
+                list(query: Value) -> Value = $crate::ops_generic::folders_list;
+                /// Create a folder.
+                create(body: Value) -> Value = $crate::ops_generic::folders_create;
+                /// Rename a folder.
+                rename(folder_id: &str, body: Value) -> Value = $crate::ops_generic::folders_rename;
+                /// Delete a folder; its items stay.
+                delete(folder_id: &str) -> Value = $crate::ops_generic::folders_delete;
+                /// Move an item into a folder, or out.
+                move_to(body: Value) -> Value = $crate::ops_generic::folders_move;
+            }
+        }
+
+        resource! {
+            $mode;
+            /// Newsletter campaigns.
+            Campaigns [] {
+                /// List campaigns, newest first.
+                list(query: Value) -> Value = $crate::ops_generic::campaigns_list;
+                /// Create a draft.
+                create(body: Value) -> Value = $crate::ops_generic::campaigns_create;
+                /// A campaign with its body.
+                get(campaign_id: &str) -> Value = $crate::ops_generic::campaigns_get;
+                /// Edit a draft, naming the revision it edits.
+                update(campaign_id: &str, body: Value) -> Value = $crate::ops_generic::campaigns_update;
+                /// Copy a campaign into a new draft.
+                duplicate(campaign_id: &str) -> Value = $crate::ops_generic::campaigns_duplicate;
+                /// Send a draft to its checks.
+                submit(campaign_id: &str, body: Value) -> Value = $crate::ops_generic::campaigns_submit;
+                /// Send a draft to its checks, to start at a set time.
+                schedule(campaign_id: &str, body: Value) -> Value = $crate::ops_generic::campaigns_schedule;
+                /// Pause a scheduled or sending campaign.
+                pause(campaign_id: &str) -> Value = $crate::ops_generic::campaigns_pause;
+                /// Continue a campaign you paused.
+                resume(campaign_id: &str) -> Value = $crate::ops_generic::campaigns_resume;
+                /// Stop a campaign for good.
+                cancel(campaign_id: &str) -> Value = $crate::ops_generic::campaigns_cancel;
+                /// Where a campaign stands and how it did.
+                report(campaign_id: &str) -> Value = $crate::ops_generic::campaigns_report;
+                /// Attach a goal to a campaign before it sends, or detach it.
+                attach_goal(campaign_id: &str, body: Value) -> Value = $crate::ops_generic::campaigns_attach_goal;
+            }
+        }
+
+        resource! {
+            $mode;
+            /// Automated flows.
+            Flows [] {
+                /// List flows.
+                list(query: Value) -> Value = $crate::ops_generic::flows_list;
+                /// Create a flow, off.
+                create(body: Value) -> Value = $crate::ops_generic::flows_create;
+                /// A flow with its steps and each email's sends.
+                get(flow_id: &str) -> Value = $crate::ops_generic::flows_get;
+                /// Edit a flow, naming the revision it edits.
+                update(flow_id: &str, body: Value) -> Value = $crate::ops_generic::flows_update;
+                /// Copy a flow, off.
+                duplicate(flow_id: &str) -> Value = $crate::ops_generic::flows_duplicate;
+                /// Turn a flow on.
+                turn_on(flow_id: &str) -> Value = $crate::ops_generic::flows_turn_on;
+                /// Turn a flow off.
+                turn_off(flow_id: &str) -> Value = $crate::ops_generic::flows_turn_off;
+                /// Pause a flow, keeping every run where it is.
+                pause(flow_id: &str) -> Value = $crate::ops_generic::flows_pause;
+                /// Resume a paused flow.
+                resume(flow_id: &str) -> Value = $crate::ops_generic::flows_resume;
+                /// End every run of a flow.
+                stop(flow_id: &str) -> Value = $crate::ops_generic::flows_stop;
+                /// Add contacts who already match.
+                backfill(flow_id: &str, body: Value) -> Value = $crate::ops_generic::flows_backfill;
+                /// Runs, each step's results and each split test's lanes.
+                report(flow_id: &str) -> Value = $crate::ops_generic::flows_report;
+            }
+        }
+
+        resource! {
+            $mode;
+            /// Render, check and test an email before it goes out.
+            Newsletters [] {
+                /// Render an email as one reader gets it.
+                render(body: Value) -> Value = $crate::ops_generic::newsletters_render;
+                /// Run the pre-send checks.
+                check(body: Value) -> Value = $crate::ops_generic::newsletters_check;
+                /// Send a test copy of a campaign to the team.
+                test(body: Value) -> Value = $crate::ops_generic::newsletters_test;
+            }
+        }
+
+        resource! {
+            $mode;
+            /// Email themes.
+            Themes [] {
+                /// List themes.
+                list() -> Value = $crate::ops_generic::themes_list;
+                /// Create a theme.
+                create(body: Value) -> Value = $crate::ops_generic::themes_create;
+                /// Change a theme and restyle the emails built with it.
+                update(theme_id: &str, body: Value) -> Value = $crate::ops_generic::themes_update;
+                /// Delete a theme.
+                delete(theme_id: &str) -> Value = $crate::ops_generic::themes_delete;
+                /// Make a theme the one new emails start with.
+                set_default(theme_id: &str) -> Value = $crate::ops_generic::themes_set_default;
+            }
+        }
+
+        resource! {
+            $mode;
+            /// Reusable blocks for emails.
+            Components [] {
+                /// List components.
+                list(query: Value) -> Value = $crate::ops_generic::components_list;
+                /// Create a component.
+                create(body: Value) -> Value = $crate::ops_generic::components_create;
+                /// A component and where it is used.
+                get(component_id: &str) -> Value = $crate::ops_generic::components_get;
+                /// Change a component and its unedited copies.
+                update(component_id: &str, body: Value) -> Value = $crate::ops_generic::components_update;
+                /// Delete a component.
+                delete(component_id: &str) -> Value = $crate::ops_generic::components_delete;
+            }
+        }
+
+        resource! {
+            $mode;
+            /// Email footers.
+            Footers [] {
+                /// List footers.
+                list() -> Value = $crate::ops_generic::footers_list;
+                /// Create a footer.
+                create(body: Value) -> Value = $crate::ops_generic::footers_create;
+                /// Change a footer and the emails that use it.
+                update(footer_id: &str, body: Value) -> Value = $crate::ops_generic::footers_update;
+                /// Delete a footer.
+                delete(footer_id: &str) -> Value = $crate::ops_generic::footers_delete;
+                /// Make a footer the organization's default.
+                set_default(footer_id: &str) -> Value = $crate::ops_generic::footers_set_default;
+            }
+        }
+
+        resource! {
+            $mode;
+            /// Images for emails.
+            Assets [] {
+                /// Page the image library, newest first.
+                list(query: Value) -> Value = $crate::ops_generic::assets_list;
+                /// Upload an image, prepared for email.
+                upload(body: Value) -> Value = $crate::ops_generic::assets_upload;
+                /// Change an image's name or alt text.
+                update(asset_id: &str, body: Value) -> Value = $crate::ops_generic::assets_update;
+                /// Remove an image from the library.
+                delete(asset_id: &str) -> Value = $crate::ops_generic::assets_delete;
+            }
+        }
+
+        resource! {
+            $mode;
+            /// The addresses a list can send from.
+            SendingAddresses [] {
+                /// The addresses Prawnwire sends from.
+                list() -> Value = $crate::ops_generic::sending_addresses_list;
+            }
+        }
+
         /// The Prawnwire client. It is cheap to clone and safe to share between threads.
         ///
         /// The API key never shows up in its `Debug` output.
@@ -311,6 +601,34 @@ macro_rules! define_api {
             pub agent_mailboxes: AgentMailboxes,
             /// Webhook endpoints for agent mailbox events.
             pub agent_webhooks: AgentWebhooks,
+            /// Your own templates.
+            pub templates: Templates,
+            /// Events about your contacts.
+            pub events: Events,
+            /// Saved segments.
+            pub segments: Segments,
+            /// Signup forms.
+            pub forms: Forms,
+            /// Campaign goals.
+            pub goals: Goals,
+            /// Folders.
+            pub folders: Folders,
+            /// Newsletter campaigns.
+            pub campaigns: Campaigns,
+            /// Automated flows.
+            pub flows: Flows,
+            /// Render, check and test an email.
+            pub newsletters: Newsletters,
+            /// Email themes.
+            pub themes: Themes,
+            /// Email components.
+            pub components: Components,
+            /// Email footers.
+            pub footers: Footers,
+            /// Images for emails.
+            pub assets: Assets,
+            /// Sending addresses.
+            pub sending_addresses: SendingAddresses,
         }
 
         impl Prawnwire {
@@ -343,6 +661,20 @@ macro_rules! define_api {
                     hooks: Hooks::new(::std::sync::Arc::clone(&inner)),
                     agent_mailboxes: AgentMailboxes::new(::std::sync::Arc::clone(&inner)),
                     agent_webhooks: AgentWebhooks::new(::std::sync::Arc::clone(&inner)),
+                    templates: Templates::new(::std::sync::Arc::clone(&inner)),
+                    events: Events::new(::std::sync::Arc::clone(&inner)),
+                    segments: Segments::new(::std::sync::Arc::clone(&inner)),
+                    forms: Forms::new(::std::sync::Arc::clone(&inner)),
+                    goals: Goals::new(::std::sync::Arc::clone(&inner)),
+                    folders: Folders::new(::std::sync::Arc::clone(&inner)),
+                    campaigns: Campaigns::new(::std::sync::Arc::clone(&inner)),
+                    flows: Flows::new(::std::sync::Arc::clone(&inner)),
+                    newsletters: Newsletters::new(::std::sync::Arc::clone(&inner)),
+                    themes: Themes::new(::std::sync::Arc::clone(&inner)),
+                    components: Components::new(::std::sync::Arc::clone(&inner)),
+                    footers: Footers::new(::std::sync::Arc::clone(&inner)),
+                    assets: Assets::new(::std::sync::Arc::clone(&inner)),
+                    sending_addresses: SendingAddresses::new(::std::sync::Arc::clone(&inner)),
                     inner,
                 })
             }

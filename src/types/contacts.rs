@@ -83,7 +83,10 @@ impl From<f64> for FieldValue {
 /// ```
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ContactUpsert {
-    email: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    email: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    user_id: Option<String>,
     // `None` leaves the name alone, `Some(None)` clears it.
     #[serde(skip_serializing_if = "Option::is_none")]
     name: Option<Option<String>>,
@@ -95,19 +98,66 @@ pub struct ContactUpsert {
     lists: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     consent_statement: Option<String>,
+    // `None` leaves the language alone, `Some(None)` clears it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    language: Option<Option<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    subscribed: Option<bool>,
 }
 
 impl ContactUpsert {
     /// An upsert for this email address (trimmed and lowercased by the server).
     pub fn new(email: impl Into<String>) -> Self {
         Self {
-            email: email.into(),
+            email: Some(email.into()),
+            user_id: None,
             name: None,
             fields: BTreeMap::new(),
             tags: Vec::new(),
             lists: Vec::new(),
             consent_statement: None,
+            language: None,
+            subscribed: None,
         }
+    }
+
+    /// An upsert for the contact with this user id, your own id for it. Add an email with [`with_email`](Self::with_email) to
+    /// create a contact.
+    pub fn by_user_id(user_id: impl Into<String>) -> Self {
+        let mut upsert = Self::new(String::new());
+        upsert.email = None;
+        upsert.user_id = Some(user_id.into());
+        upsert
+    }
+
+    /// Sets the email address, so a contact found by user id can get one, or a new contact has one.
+    pub fn with_email(mut self, email: impl Into<String>) -> Self {
+        self.email = Some(email.into());
+        self
+    }
+
+    /// Sets your own id for the contact, unique in the organization.
+    pub fn with_user_id(mut self, user_id: impl Into<String>) -> Self {
+        self.user_id = Some(user_id.into());
+        self
+    }
+
+    /// Sets the language tag, such as `en` or `pt-BR`.
+    pub fn with_language(mut self, language: impl Into<String>) -> Self {
+        self.language = Some(Some(language.into()));
+        self
+    }
+
+    /// Clears the language: it is sent as `null`.
+    pub fn clear_language(mut self) -> Self {
+        self.language = Some(None);
+        self
+    }
+
+    /// `false` keeps a new contact out of the audience, or unsubscribes an existing one.
+    pub fn with_subscribed(mut self, subscribed: bool) -> Self {
+        self.subscribed = Some(subscribed);
+        self
     }
 
     /// Sets the name, up to 200 characters.
@@ -154,6 +204,7 @@ impl ContactUpsert {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ListContacts {
     pub(crate) email: Option<String>,
+    pub(crate) user_id: Option<String>,
     pub(crate) limit: Option<u32>,
     pub(crate) offset: Option<u32>,
     pub(crate) status: Option<ContactStatus>,
@@ -169,6 +220,12 @@ impl ListContacts {
     /// Looks one contact up by its exact email, ignoring case.
     pub fn with_email(mut self, email: impl Into<String>) -> Self {
         self.email = Some(email.into());
+        self
+    }
+
+    /// Looks one contact up by your own user id, like [`with_email`](Self::with_email).
+    pub fn with_user_id(mut self, user_id: impl Into<String>) -> Self {
+        self.user_id = Some(user_id.into());
         self
     }
 
@@ -237,6 +294,11 @@ pub struct Contact {
     pub id: String,
     /// Their email address.
     pub email: String,
+    /// Your own id for them.
+    pub user_id: Option<String>,
+    /// Their language tag, such as `en` or `pt-BR`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
     /// Their name.
     pub name: Option<String>,
     /// Where they stand. A contact that unsubscribed, bounced or complained is never resubscribed.

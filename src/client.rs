@@ -42,6 +42,9 @@ impl Inner {
             .request(request.method.clone(), request.url(&self.config.base_url))
             .header(AUTHORIZATION, self.authorization.clone())
             .header(ACCEPT, request.accept);
+        for (name, value) in &request.headers {
+            builder = builder.header(*name, value);
+        }
         if let Some(body) = &request.body {
             builder = builder
                 .header(CONTENT_TYPE, "application/json")

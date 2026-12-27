@@ -15,7 +15,8 @@ use crate::error::{Error, ErrorCode, Result};
 pub(crate) struct Request<T> {
     pub(crate) method: Method,
     pub(crate) path: String,
-    pub(crate) query: Vec<(&'static str, String)>,
+    pub(crate) query: Vec<(String, String)>,
+    pub(crate) headers: Vec<(&'static str, String)>,
     pub(crate) body: Option<Vec<u8>>,
     pub(crate) accept: &'static str,
     parse: fn(&RawResponse) -> Result<T>,
@@ -34,6 +35,7 @@ impl<T> Request<T> {
             method,
             path,
             query: Vec::new(),
+            headers: Vec::new(),
             body: None,
             accept: "application/json",
             parse,
@@ -43,8 +45,20 @@ impl<T> Request<T> {
     /// Adds a query parameter. A value of `None` is left out.
     pub(crate) fn query(mut self, name: &'static str, value: Option<String>) -> Self {
         if let Some(value) = value {
-            self.query.push((name, value));
+            self.query.push((name.to_owned(), value));
         }
+        self
+    }
+
+    /// Adds query parameters whose names are only known at run time.
+    pub(crate) fn query_pairs(mut self, pairs: Vec<(String, String)>) -> Self {
+        self.query.extend(pairs);
+        self
+    }
+
+    /// Adds a request header.
+    pub(crate) fn header(mut self, name: &'static str, value: String) -> Self {
+        self.headers.push((name, value));
         self
     }
 
